@@ -86,18 +86,28 @@
     object-fit: cover;
     object-position: 45% 40%;
     animation: settle 3.2s cubic-bezier(.2,.6,.2,1) both;
+    will-change: translate;
   }
-  .hero::after {
-    content: "";
+  .hero-shade {
     position: absolute;
-    inset: 0;
+    left: 0; right: 0; top: 0;
+    height: 100%;
     z-index: -1;
+    pointer-events: none;
+    will-change: translate;
     background:
       linear-gradient(180deg, rgba(28,43,40,.5) 0%, rgba(28,43,40,0) 16%),
       linear-gradient(0deg, var(--green) 0%, var(--green) 14%, rgba(38,57,53,.88) 30%, rgba(38,57,53,.5) 50%, rgba(38,57,53,.16) 66%, rgba(38,57,53,0) 80%);
   }
+  .hero-shade::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; top: 100%;
+    height: 100%;
+    background: var(--green);
+  }
   .hero-logo { width: clamp(64px, 8vw, 92px); height: auto; }
-  .hero-copy { animation: rise 1.6s .9s cubic-bezier(.2,.6,.2,1) both; }
+  .hero-copy { animation: rise 1.6s .9s cubic-bezier(.2,.6,.2,1) both; will-change: translate; }
   h1 {
     margin: 0;
     font-family: var(--display);
@@ -117,15 +127,9 @@
   @keyframes settle { from { transform: scale(1.07); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   @keyframes rise { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-  /* Green rising over photos (same treatment as the hero, softer) */
-  .rise { position: relative; }
-  .rise::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(0deg, rgba(38,57,53,.82) 0%, rgba(38,57,53,.45) 26%, rgba(38,57,53,.12) 48%, rgba(38,57,53,0) 66%);
-  }
+  /* Photos drift slowly inside their frames on scroll */
+  .rise { position: relative; overflow: hidden; }
+  .motion .rise img { scale: 1.18; will-change: translate; }
 
   /* Film */
   .film { background: var(--deep); padding: clamp(3.5rem, 9vw, 8rem) var(--gutter); }
@@ -301,6 +305,7 @@
 
 <header class="hero">
   <img class="hero-img" src="images/hero.jpg" alt="Cole and Kyleigh forehead to forehead among the pine trees" fetchpriority="high">
+  <div class="hero-shade" aria-hidden="true"></div>
   <img class="hero-logo" src="images/logo.png" alt="Josiah Hulin Videography">
   <div class="hero-copy">
     <h1>Cole &amp; Kyleigh</h1>
@@ -414,6 +419,52 @@
   document.getElementById("watch-btn").addEventListener("click", function () {
     setTimeout(startFilm, 350);
   });
+
+  // Hero scroll motion: photo drifts up slowly, green backdrop and text slide up faster
+  var hero = document.querySelector(".hero");
+  var heroImg = hero.querySelector(".hero-img");
+  var heroShade = hero.querySelector(".hero-shade");
+  var heroCopy = hero.querySelector(".hero-copy");
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var ticking = false;
+  function heroMove() {
+    ticking = false;
+    var y = Math.max(window.scrollY, 0);
+    if (calm.matches || y > hero.offsetHeight * 1.25) return;
+    heroImg.style.translate = "0 " + (y * 0.5).toFixed(1) + "px";
+    heroShade.style.translate = "0 " + (-y * 0.45).toFixed(1) + "px";
+    heroCopy.style.translate = "0 " + (-y * 0.18).toFixed(1) + "px";
+  }
+  // Same motion for the rest of the site: photos drift slowly inside their frames
+  // and text blocks slide up a little faster than the page
+  var riseEls = Array.prototype.slice.call(document.querySelectorAll(".rise"));
+  var driftEls = Array.prototype.slice.call(document.querySelectorAll(".section-head, .download .inner, .quote blockquote, .note .inner"));
+  function progress(r, vh) {
+    return Math.min(Math.max((vh - r.top) / (vh + r.height), 0), 1);
+  }
+  function siteMove() {
+    if (calm.matches) return;
+    var vh = window.innerHeight;
+    riseEls.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.bottom < -80 || r.top > vh + 80) return;
+      var t = progress(r, vh);
+      var img = el.querySelector("img");
+      if (img) img.style.translate = "0 " + ((t - 0.5) * r.height * 0.16).toFixed(1) + "px";
+    });
+    driftEls.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.bottom < -80 || r.top > vh + 80) return;
+      el.style.translate = "0 " + (-(progress(r, vh) - 0.5) * 52).toFixed(1) + "px";
+    });
+  }
+  function frame() { ticking = false; heroMove(); siteMove(); }
+  if (!calm.matches) document.documentElement.classList.add("motion");
+  window.addEventListener("scroll", function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(frame); }
+  }, { passive: true });
+  window.addEventListener("resize", function () { requestAnimationFrame(frame); });
+  frame();
 
   // Quote attribution: fade in and up a moment after the quote scrolls into view
   var quote = document.getElementById("quote");
